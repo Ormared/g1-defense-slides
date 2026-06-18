@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Humanoid Arm Control System: Defense</title>
+<style>
+/* ============================================================ TOKENS — quiet monochrome */
+:root{
+  --ink:#3c424a;      /* grayish charcoal — headlines / strong text */
+  --soft:#676d75;     /* body */
+  --muted:#a4aab2;    /* tertiary — axes, captions, chips */
+  --line:#e7e9ec;     /* hairlines */
+  --panel:#f5f6f7;
+  --accent:#6d8497;       /* single muted dusty-slate accent, used sparingly */
+  --accent-deep:#566472;
+  --accent-tint:#eef2f5;
+  /* dull categorical palette for data — DP / ACT / SmolVLA */
+  --d1:#5f7c97; --d2:#a98a6b; --d3:#87977f;
+  --sans:Arial,"Helvetica Neue",Helvetica,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0e1116;font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+
+#deck{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.stage{position:relative;width:1280px;height:720px;background:#fff;transform-origin:center;
+  box-shadow:0 24px 70px rgba(0,0,0,.5);border-radius:3px;overflow:hidden}
+
+.slide{position:absolute;inset:0;padding:84px 92px 78px;display:none;flex-direction:column;opacity:0;transition:opacity .26s ease}
+.slide.active{display:flex;opacity:1}
+.slide.title-slide{padding:0}
+
+/* headline */
+.headline{font-size:42px;line-height:1.12;font-weight:700;color:var(--ink);letter-spacing:-.01em;max-width:24ch}
+.headline .q{color:var(--muted);font-weight:400}
+.rule{height:2px;width:46px;background:var(--accent);border-radius:2px;margin:22px 0 0;opacity:.8}
+
+/* nav chrome — minimal, right side only */
+.counter{position:fixed;right:16px;bottom:13px;color:#5a6068;font-size:11px;font-variant-numeric:tabular-nums;z-index:40;opacity:.7}
+#prog{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:5px;z-index:40}
+#prog .pd{width:5px;height:5px;border-radius:50%;background:#2b2f36}
+#prog .pd.on{background:#7d8c9a;width:15px;border-radius:3px}
+
+/* chips */
+.chips{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.chip{font-size:18px;font-weight:600;color:var(--ink);background:#eef1f4;border:1.5px solid #d2d7dd;
+  border-radius:9px;padding:12px 20px;display:inline-flex;align-items:center;gap:11px}
+.chip .d{width:11px;height:11px;border-radius:50%;background:var(--accent)}
+.chip.k{color:var(--ink);background:var(--accent-tint);border-color:#b9c6cf;font-weight:700}
+
+/* visual stages */
+.viz{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;margin-top:26px}
+.viz svg{width:100%;height:100%}
+.split{display:flex;gap:54px;flex:1;min-height:0;align-items:center}
+.split .txt{flex:0 0 42%}
+.split .art{flex:1;height:100%;display:flex;align-items:center;justify-content:center;min-width:0}
+.photo{border-radius:8px;border:1px solid var(--line);box-shadow:0 8px 24px rgba(60,66,74,.08);
+  max-width:100%;max-height:100%;filter:saturate(.82) contrast(.98)}
+.cap{font-size:13px;color:var(--muted);margin-top:12px;line-height:1.4;max-width:46ch}
+
+/* big numbers */
+.nums{display:flex;gap:16px}
+.numc{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px 22px;flex:1}
+.numc .h{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.numc .v{font-size:48px;font-weight:700;line-height:1;margin-top:10px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.numc .s{font-size:13px;color:var(--soft);margin-top:10px;line-height:1.35}
+.numc.hl{border-color:var(--accent)}
+
+/* TITLE */
+.title-slide .ti{position:relative;height:100%;display:flex;flex-direction:column;justify-content:center;padding:0 100px;background:#fff}
+.title-slide .arc{position:absolute;top:-180px;right:-140px;width:520px;height:520px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,rgba(109,132,151,.07),transparent 62%)}
+.title-slide .uni{position:relative;font-size:14px;color:var(--soft);font-weight:400;line-height:1.6;letter-spacing:.01em}
+.title-slide h1{position:relative;font-size:48px;line-height:1.16;font-weight:300;color:var(--ink);margin-top:26px;max-width:21ch;letter-spacing:-.01em}
+.title-slide .sub{position:relative;font-size:20px;color:var(--soft);margin-top:22px;max-width:58ch;line-height:1.5;font-weight:400}
+.title-slide .acc{position:relative;height:2px;width:104px;background:var(--accent);border-radius:2px;margin-top:32px;opacity:.8}
+.title-slide .who{position:relative;margin-top:50px;display:flex;gap:56px;font-size:13px;color:var(--muted)}
+.title-slide .who b{display:block;color:var(--ink);font-size:16px;font-weight:700;margin-top:5px}
+
+/* ARCHITECTURE */
+.archwrap{flex:1;display:flex;gap:26px;min-height:0;margin-top:22px}
+.archwrap svg{width:100%;height:100%}
+.legend{display:flex;flex-direction:column;gap:13px;justify-content:center;min-width:206px}
+.legend .lg{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--soft);line-height:1.3}
+.legend .sw{width:14px;height:14px;border-radius:3px;flex:none;margin-top:1px}
+.node{transition:opacity .35s ease}.node.dim{opacity:.16}
+.edge{transition:opacity .35s ease}.edge.dim{opacity:.09}
+.stagebar{display:flex;gap:10px;margin-top:16px}
+.stagebar .s{flex:1;text-align:center;font-size:13px;font-weight:700;padding:9px 6px;border-radius:7px;
+  background:var(--panel);color:var(--muted);border:1px solid var(--line);transition:all .3s}
+.stagebar .s.on{color:#fff;background:var(--accent);border-color:var(--accent)}
+
+/* svg text helpers */
+svg .grid{stroke:#eef0f2;stroke-width:1}svg .axis{stroke:var(--line);stroke-width:1}
+svg .tk{fill:var(--muted);font-size:13px;font-family:var(--sans)}
+svg .glab{fill:var(--ink);font-size:16px;font-weight:700;font-family:var(--sans)}
+svg .vlab{fill:var(--ink);font-size:13px;font-weight:700;font-family:var(--sans);font-variant-numeric:tabular-nums}
+svg .ci{stroke:#5a6068;stroke-width:1.5;opacity:.45}
+
+.lgrow{display:flex;gap:26px;margin-top:8px}
+.lgrow .it{display:flex;align-items:center;gap:9px;font-size:15px;color:var(--soft);font-weight:400}
+.lgrow .it .d{width:11px;height:11px;border-radius:2px}
+
+/* table */
+table.res{width:100%;border-collapse:collapse;font-size:17px;margin-top:10px}
+table.res th,table.res td{padding:13px 14px;text-align:center;border-bottom:1px solid var(--line)}
+table.res th{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700}
+table.res td.pol{text-align:left;font-weight:700;color:var(--ink)}
+table.res td .v{font-weight:700;color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+table.res td .ci{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+table.res tr.lead-row td{background:#f4f6f7}
+.fmono{font-family:"Liberation Mono",Consolas,monospace;font-size:12px;color:var(--soft);background:var(--panel);padding:2px 7px;border-radius:4px}
+
+/* generic table (modality + appendix) — booktabs feel */
+table.tbl{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+table.tbl th,table.tbl td{padding:11px 14px;text-align:right;white-space:nowrap}
+table.tbl thead th{font-size:13px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);font-weight:700;
+  border-bottom:2px solid #c2c7cd;padding-bottom:9px}
+table.tbl tbody td{font-size:18px;color:var(--soft);border-bottom:1px solid var(--line)}
+table.tbl tbody tr:last-child td{border-bottom:2px solid #c2c7cd}
+table.tbl th.l,table.tbl td.l{text-align:left}
+table.tbl td.k{color:var(--ink);font-weight:700}
+table.tbl tr.hi td{background:#faf3f1}
+table.tbl td.bad{color:#b07a72;font-weight:700}
+table.tbl td.good{color:#6f8f6f;font-weight:700}
+table.tbl td.mono{font-family:"Liberation Mono",Consolas,monospace;font-size:15px;color:var(--soft)}
+table.tbl tr.grp td{border-top:2px solid #c2c7cd}
+table.tbl.raw thead th{text-transform:none;letter-spacing:0;font-size:12.5px}
+table.tbl.raw tbody td{font-size:15px}
+.appx-tag{position:absolute;top:0;left:0;background:var(--accent);color:#fff;font-size:12px;font-weight:700;
+  letter-spacing:.06em;padding:6px 16px;border-bottom-right-radius:8px;z-index:5}
+.tcap{font-size:14px;color:var(--muted);margin-top:18px;line-height:1.45;max-width:92ch}
+.tblwrap{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;margin-top:18px}
+
+/* conclusion cards */
+.cards{display:flex;gap:16px;margin-top:24px}
+.card{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px 20px}
+.card .ic{width:38px;height:38px;border-radius:9px;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:18px}
+.card .t{font-size:16px;font-weight:700;color:var(--ink);margin-top:16px;line-height:1.2}
+.card .k{font-size:13.5px;color:var(--soft);margin-top:9px;line-height:1.4}
+.osbar{margin-top:22px;background:var(--panel);border:1px solid var(--line);border-left:2px solid var(--accent);border-radius:8px;padding:15px 20px;color:var(--soft);font-size:15px;display:flex;align-items:center;gap:11px}
+.osbar b{color:var(--ink)}
+.osbar .d{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+
+/* videos */
+.vidgrid{flex:1;display:flex;gap:18px;min-height:0;align-items:stretch;margin-top:26px}
+.vidbox{flex:1;display:flex;flex-direction:column;min-width:0}
+.vidbox video{width:100%;flex:1;min-height:0;object-fit:contain;background:#11151b;border-radius:8px;border:1px solid var(--line)}
+.vidbox .vl{font-size:14px;font-weight:400;color:var(--soft);margin-bottom:10px;display:flex;align-items:center;gap:9px}
+.vidbox .vl .d{width:9px;height:9px;border-radius:50%;background:var(--muted)}
+.single-vid{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;margin-top:26px}
+.single-vid video{height:100%;max-width:100%;object-fit:contain;background:#11151b;border-radius:8px;border:1px solid var(--line)}
+
+.variant-tag{position:absolute;top:0;right:0;background:#eceef0;color:#6a7178;font-size:11px;font-weight:700;
+  letter-spacing:.03em;padding:5px 13px;border-bottom-left-radius:8px;z-index:5}
+
+.frag{opacity:0;transition:opacity .3s ease}.frag.in{opacity:1}
+
+/* 4-step reasoning infographic */
+.flow{flex:1;display:flex;align-items:stretch;gap:6px;margin-top:30px;min-height:0}
+.fcard{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  border:1.5px solid var(--fb);background:var(--fbg);border-radius:14px;padding:26px 18px 22px;position:relative}
+.fcard .fnum{position:absolute;top:-16px;width:32px;height:32px;border-radius:50%;background:#fff;
+  border:1.5px solid var(--fb);color:var(--fb);font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center}
+.fcard .fic{font-size:34px;line-height:1;margin:10px 0 18px;filter:grayscale(.25)}
+.fcard .ftx{font-size:16.5px;line-height:1.45;color:var(--ink)}
+.farr{flex:none;align-self:center;color:var(--muted);font-size:26px;font-weight:300}
+
+/* sunburst landscape */
+.sunwrap{flex:1;display:flex;gap:30px;min-height:0;margin-top:18px;align-items:center}
+.sunwrap svg{height:100%;width:auto;flex:none}
+.sunleg{flex:1;display:flex;flex-direction:column;gap:11px;min-width:0}
+.sunleg .lr{display:flex;align-items:center;gap:11px;font-size:16px;color:var(--soft)}
+.sunleg .lr .sw{width:15px;height:15px;border-radius:4px;flex:none}
+.sunleg .lr b{color:var(--ink);font-weight:700}
+.sunleg .lr .cov{color:var(--muted);font-size:13.5px;margin-left:auto;white-space:nowrap}
+.sunleg .gap{margin-top:8px;border:1.5px solid #d9b3ac;background:#faf3f1;border-radius:9px;padding:12px 15px;
+  font-size:15.5px;color:var(--soft)}
+.sunleg .gap b{color:#a8635a}
+
+@media print{
+  html,body{background:#fff}#deck{position:static;display:block}
+  .stage{transform:none!important;box-shadow:none;page-break-after:always;border:1px solid #ccc}
+  .slide{display:flex!important;opacity:1!important;position:relative}
+  .frag{opacity:1!important}.node.dim,.edge.dim{opacity:1!important}
+  .counter,#prog{display:none!important}
+}
+</style>
+</head>
+<body>
+<div id="deck"><div class="stage" id="stage">
+
+  <!-- 1 · TITLE -->
+  <section class="slide title-slide" data-title="Title">
+    <div class="ti">
+      <div class="arc"></div>
+      <div class="uni">Lviv Polytechnic National University · Institute of Computer Science &amp; IT<br>
+        Department of Artificial Intelligence Systems · Specialty 122 “Computer Science”</div>
+      <h1>Development and evaluation of a control system for a humanoid arms manipulation</h1>
+      <div class="who" style="margin-top:42px">
+        <div>Author<b>Maksym Demidov · SHI-43</b></div>
+        <div>Supervisor<b>Yevhen Zasoba</b></div>
+        <div>Year<b>Lviv · 2026</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 · MOTIVATION -->
+  <section class="slide" data-title="Motivation">
+    <div class="headline">Motivation</div>
+    <div class="rule"></div>
+    <div class="vidgrid">
+      <div class="vidbox">
+        <img style="width:100%;flex:1;min-height:0;object-fit:contain;background:#11151b;border-radius:8px;border:1px solid var(--line)" src="assets/video/pi_05_pickthatfatrobot.gif" alt="Pi-0.5 robot manipulation attempt">
+        <div style="font-size:13px;color:var(--muted);opacity:.45;margin-top:10px;text-align:center;line-height:1.4">humanoid would've carried himself up the stairs</div>
+      </div>
+      <div class="vidbox">
+        <img style="width:100%;flex:1;min-height:0;object-fit:contain;background:#11151b;border-radius:8px;border:1px solid var(--line)" src="assets/video/dance_g1_cut.gif" alt="Unitree G1 humanoid dancing">
+      </div>
+      <div class="vidbox">
+        <img style="width:100%;flex:1;min-height:0;object-fit:contain;background:#11151b;border-radius:8px;border:1px solid var(--line)" src="assets/video/fail_grasping.gif" alt="Robot grasp failing">
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · PROBLEM (reasoning chain) -->
+  <section class="slide" data-title="Problem">
+    <div class="headline">Problem</div>
+    <div class="rule"></div>
+    <div class="flow">
+      <div class="fcard" style="--fb:#6a86a0;--fbg:#eef2f6"><div class="fnum">1</div>
+        <div class="fic">🦾&nbsp;?</div>
+        <div class="ftx">To train manipulation we need a <b>model</b> that generates the motions.</div></div>
+      <div class="farr">→</div>
+      <div class="fcard" style="--fb:#6f8f6f;--fbg:#eef3ee"><div class="fnum">2</div>
+        <div class="fic">🖼️&nbsp;+&nbsp;🦾</div>
+        <div class="ftx">That model needs an <b>image</b> and the robot's <b>current state</b> as input.</div></div>
+      <div class="farr">→</div>
+      <div class="fcard" style="--fb:#b08a63;--fbg:#f6f1e9"><div class="fnum">3</div>
+        <div class="fic">🗄️&nbsp;🖼️🦾</div>
+        <div class="ftx">To train it we must <b>collect data</b>: many robot states paired with many images.</div></div>
+      <div class="farr">→</div>
+      <div class="fcard" style="--fb:#8a7ba3;--fbg:#f1eef5"><div class="fnum">4</div>
+        <div class="fic">🎮&nbsp;→&nbsp;🦾</div>
+        <div class="ftx">And to collect that data, we need <b>teleoperation</b>.</div></div>
+    </div>
+  </section>
+
+  <!-- 4 · LANDSCAPE (sunburst of partial tools) -->
+  <section class="slide" data-title="Landscape">
+    <div class="headline">Problem</div>
+    <div class="rule"></div>
+    <div class="sunwrap">
+      <svg viewBox="0 0 400 360" preserveAspectRatio="xMidYMid meet" id="sunburstsvg"></svg>
+      <div class="sunleg">
+        <div class="lr"><span class="sw" style="background:#5f7c97"></span><b>CloudXR</b><span class="cov">½ retarget + teleop + sim</span></div>
+        <div class="lr"><span class="sw" style="background:#8a7ba3"></span><b>TWIST2</b><span class="cov">teleop + retarget</span></div>
+        <div class="lr"><span class="sw" style="background:#87977f"></span><b>LeRobot</b><span class="cov">dataset + policies</span></div>
+        <div class="lr"><span class="sw" style="background:#5e8d86"></span><b>GMR</b><span class="cov">retargeting</span></div>
+        <div class="lr"><span class="sw" style="background:#6d8497"></span><b>XRoboToolkit</b><span class="cov">teleop (VR)</span></div>
+        <div class="lr"><span class="sw" style="background:#b08a63"></span><b>ACT · DP · SmolVLA</b><span class="cov">policies</span></div>
+        <div class="lr"><span class="sw" style="background:#a8726e"></span><b>BEHAVIOR-1K</b><span class="cov">sim + benchmark</span></div>
+        <div class="gap"><b>Nothing spans the whole loop.</b></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · ARCHITECTURE -->
+  <section class="slide" data-title="Architecture">
+    <div class="headline">Solution</div>
+    <div class="rule"></div>
+    <div class="archwrap">
+      <svg viewBox="-188 0 1008 408" preserveAspectRatio="xMidYMid meet" id="archsvg">
+        <defs>
+          <marker id="ah" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3 L0,6 Z" fill="#8b919a"/></marker>
+          <marker id="ahb" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L7,3 L0,6 Z" fill="#6d8497"/></marker>
+        </defs>
+
+        <!-- operator illustration, left of the Operator block -->
+        <image href="assets/img/operator_teleop.png" x="-150" y="92" width="118" height="234" preserveAspectRatio="xMidYMid meet"/>
+        <path d="M-28,209 L14,209" fill="none" stroke="#aab0b8" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#ah)"/>
+
+        <!-- dashed group containers (context, always visible) -->
+        <g>
+          <rect x="18" y="150" width="150" height="118" rx="12" fill="none" stroke="#c2c7cd" stroke-width="1.4" stroke-dasharray="5 5"/>
+          <text x="93" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Operator</text>
+          <rect x="250" y="74" width="336" height="322" rx="12" fill="none" stroke="#c2c7cd" stroke-width="1.4" stroke-dasharray="5 5"/>
+          <text x="418" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Simulator host · Isaac Sim</text>
+          <rect x="648" y="150" width="158" height="170" rx="12" fill="none" stroke="#c2c7cd" stroke-width="1.4" stroke-dasharray="5 5"/>
+          <text x="727" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Training</text>
+        </g>
+
+        <!-- arrows -->
+        <path class="edge e1" d="M152,200 L272,120" fill="none" stroke="#8b919a" stroke-width="2" marker-end="url(#ah)"/>
+        <path class="edge e1" d="M417,142 L417,166" fill="none" stroke="#8b919a" stroke-width="2" marker-end="url(#ah)"/>
+        <path class="edge e1" d="M305,205 C238,248 205,250 156,231" fill="none" stroke="#6d8497" stroke-width="1.8" stroke-dasharray="6 5" marker-end="url(#ahb)"/>
+        <path class="edge e2" d="M360,228 L360,262" fill="none" stroke="#8b919a" stroke-width="2" marker-end="url(#ah)"/>
+        <path class="edge e2" d="M448,284 L660,203" fill="none" stroke="#8b919a" stroke-width="2" marker-end="url(#ah)"/>
+        <path class="edge e2" d="M727,222 L727,240" fill="none" stroke="#8b919a" stroke-width="2" marker-end="url(#ah)"/>
+        <path class="edge e3" d="M662,278 L562,352" fill="none" stroke="#8b919a" stroke-width="2" marker-end="url(#ah)"/>
+        <path class="edge e3" d="M455,332 L455,230" fill="none" stroke="#8b919a" stroke-width="2" marker-end="url(#ah)"/>
+
+        <!-- arrow labels -->
+        <text class="edge e1" x="184" y="150" font-size="12" fill="#676d75">VR poses</text>
+        <text class="edge e1" x="198" y="262" font-size="12" fill="#6d8497">egocentric view</text>
+        <text class="edge e2" x="556" y="236" text-anchor="middle" font-size="12" fill="#676d75">demonstrations · 110 ep</text>
+        <text class="edge e3" x="640" y="322" text-anchor="end" font-size="12" fill="#676d75">checkpoints</text>
+        <text class="edge e3" x="463" y="286" font-size="12" fill="#676d75">evaluate</text>
+
+        <!-- boxes -->
+        <g class="node n1"><rect x="34" y="176" width="118" height="66" rx="7" fill="#fff" stroke="#aab0b8" stroke-width="1.5"/>
+          <text x="93" y="206" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Operator</text>
+          <text x="93" y="225" text-anchor="middle" font-size="11.5" fill="#676d75">Pico 4 VR · XRoboToolkit</text></g>
+        <g class="node n1"><rect x="272" y="92" width="290" height="50" rx="7" fill="#fff" stroke="#aab0b8" stroke-width="1.5"/>
+          <text x="417" y="113" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Host · XR bridge</text>
+          <text x="417" y="131" text-anchor="middle" font-size="11.5" fill="#676d75">GMR retarget → joint targets</text></g>
+        <g class="node n1 n2 n3"><rect x="305" y="166" width="224" height="62" rx="7" fill="#eef2f5" stroke="#566472" stroke-width="2"/>
+          <text x="417" y="192" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3c424a">Isaac Sim · simulated G1</text>
+          <text x="417" y="212" text-anchor="middle" font-size="11.5" fill="#676d75">PhysX scene · 200 Hz</text></g>
+        <g class="node n2"><rect x="272" y="262" width="176" height="48" rx="7" fill="#fff" stroke="#aab0b8" stroke-width="1.5"/>
+          <text x="360" y="284" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Recorder</text>
+          <text x="360" y="302" text-anchor="middle" font-size="11.5" fill="#676d75">LeRobot episodes</text></g>
+        <g class="node n3"><rect x="352" y="332" width="206" height="48" rx="7" fill="#fff" stroke="#aab0b8" stroke-width="1.5"/>
+          <text x="455" y="354" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Benchmark</text>
+          <text x="455" y="372" text-anchor="middle" font-size="11.5" fill="#676d75">ID · OOD · stress</text></g>
+        <g class="node n2"><rect x="662" y="176" width="130" height="46" rx="7" fill="#fff" stroke="#aab0b8" stroke-width="1.5"/>
+          <text x="727" y="197" text-anchor="middle" font-size="14" font-weight="700" fill="#3c424a">Dataset</text>
+          <text x="727" y="214" text-anchor="middle" font-size="11.5" fill="#676d75">110 episodes</text></g>
+        <g class="node n2 n3"><rect x="662" y="240" width="130" height="62" rx="7" fill="#fff" stroke="#aab0b8" stroke-width="1.5"/>
+          <text x="727" y="265" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3c424a">Training stack</text>
+          <text x="727" y="283" text-anchor="middle" font-size="11" fill="#676d75">ACT · DP · SmolVLA</text></g>
+      </svg>
+    </div>
+    <div class="stagebar">
+      <div class="s" data-stage="1">① Teleoperate</div>
+      <div class="s" data-stage="2">② Collect &amp; train</div>
+      <div class="s" data-stage="3">③ Benchmark · loop closes</div>
+    </div>
+    <div style="font-size:12px;color:var(--muted);margin-top:10px;text-align:center">GMR = General Motion Retargeting · XRoboToolkit = XR teleoperation SDK</div>
+    <span class="frag" data-frag="1" style="position:absolute"></span>
+    <span class="frag" data-frag="2" style="position:absolute"></span>
+    <span class="frag" data-frag="3" style="position:absolute"></span>
+  </section>
+
+  <!-- 5 · ENVIRONMENT -->
+  <section class="slide" data-title="Environment">
+    <div class="headline">Environment</div>
+    <div class="rule"></div>
+    <div class="split" style="margin-top:22px">
+      <div class="art" style="flex:1;gap:22px;align-items:stretch">
+        <figure style="flex:1.35;display:flex;flex-direction:column;align-items:center;min-width:0">
+          <img class="photo" style="object-fit:cover;width:100%;flex:1;min-height:0" src="assets/img/isaac_sim_manipulation_scene_front.jpg" alt="Simulated Unitree G1 in the pick-up scene">
+          <figcaption style="font-size:14px;color:var(--ink);font-weight:700;margin-top:12px;text-align:center">Unitree G1: simulated pick-up scene</figcaption>
+        </figure>
+        <figure style="flex:1;display:flex;flex-direction:column;align-items:center;min-width:0">
+          <img class="photo" style="object-fit:contain;max-height:100%;min-height:0;flex:1;background:#fff" src="assets/img/dex3-1_joints.png" alt="Unitree Dex3-1 joint layout">
+          <figcaption style="font-size:14px;color:var(--muted);margin-top:12px;text-align:center">Dex3-1 · 3-finger · 7 driven DoF</figcaption>
+        </figure>
+        <figure style="flex:1;display:flex;flex-direction:column;align-items:center;min-width:0">
+          <img class="photo" style="object-fit:contain;max-height:100%;min-height:0;flex:1;background:#fff;border-color:var(--accent)" src="assets/img/inspire_5_joints_mimic.png" alt="Inspire-5 joint layout">
+          <figcaption style="font-size:14px;color:var(--ink);font-weight:700;margin-top:12px;text-align:center">Inspire-5 · 5-finger · 6 driven + 6 mimic ✅</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 · DATA COLLECTION -->
+  <section class="slide" data-title="Data collection">
+    <div class="headline">Data collection</div>
+    <div class="rule"></div>
+    <div class="split" style="margin-top:22px;gap:38px">
+      <div class="art" style="flex:0 0 34%">
+        <img class="photo" style="object-fit:contain;max-height:100%;background:#fff" src="assets/img/finger_tracking_view_occlusion.png" alt="Finger-tracking occlusion geometry">
+      </div>
+      <div class="txt" style="flex:1;display:flex;flex-direction:column;justify-content:center">
+        <table class="tbl" style="font-size:16px">
+          <thead><tr>
+            <th class="l">Modality</th><th class="l">Task</th><th>N</th><th>Time&nbsp;s</th><th>Success</th><th>Slip</th><th>Box-wall</th>
+          </tr></thead>
+          <tbody>
+            <tr><td class="l k">Controller</td><td class="l">pan-with-lid</td><td>110</td><td>33</td><td class="good">99%</td><td>7.2%</td><td>90%</td></tr>
+            <tr><td class="l k">Controller</td><td class="l">pinch-grip</td><td>110</td><td>21</td><td class="good">100%</td><td>3.6%</td><td>8.1%</td></tr>
+            <tr class="hi"><td class="l k">Hand-tracking</td><td class="l">pan-with-lid</td><td>20</td><td>20</td><td class="bad">25%</td><td class="bad">75%</td><td>100%</td></tr>
+            <tr><td class="l k">Hand-tracking</td><td class="l">pinch-grip</td><td>20</td><td>14</td><td>95%</td><td>15%</td><td>40%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 · COLLECTION STATS -->
+  <section class="slide" data-title="Collection stats">
+    <div class="headline">Controller tuning</div>
+    <div class="rule"></div>
+    <div class="split" style="align-items:center;margin-top:14px">
+      <div class="art" style="flex:1.25"><svg viewBox="0 0 480 290" id="armchart" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto"></svg></div>
+      <div class="txt" style="flex:0 0 360px">
+        <div class="nums">
+          <div class="numc"><div class="h">Episodes 1–40</div><div class="v" style="color:#b07a72">0.25</div><div class="s">retargeting-bound: arm overshoots</div></div>
+          <div class="numc hl"><div class="h">By episode 140</div><div class="v" style="color:#6f8f6f">2.7</div><div class="s">after re-tuning gains at ep. 40</div></div>
+        </div>
+        <div class="chips"><span class="chip">110 clean episodes</span><span class="chip">~33 s each</span><span class="chip">~60 min total</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 · BENCHMARK DESIGN -->
+  <section class="slide" data-title="Benchmark design">
+    <div class="headline">Benchmark</div>
+    <div class="rule"></div>
+    <div class="viz"><svg id="zonesvg" viewBox="0 0 760 300" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div class="chips" style="justify-content:center;margin-top:0">
+      <span class="chip">averaged, not single-shot</span>
+      <span class="chip">same seeds for every policy</span>
+      <span class="chip">fixed = regression · fresh = held-out</span>
+    </div>
+  </section>
+
+  <!-- 9 · RESULTS -->
+  <section class="slide" data-title="Results">
+    <div class="headline">Results</div>
+    <div class="rule"></div>
+    <div class="viz" style="margin-top:10px"><svg viewBox="0 0 620 300" id="resbars" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div class="lgrow" style="justify-content:center;margin-top:4px">
+      <div class="it"><span class="d" style="background:var(--d1)"></span>Diffusion Policy</div>
+      <div class="it"><span class="d" style="background:var(--d2)"></span>ACT</div>
+      <div class="it"><span class="d" style="background:var(--d3)"></span>SmolVLA</div>
+    </div>
+  </section>
+
+  <!-- 10 · CONCLUSION -->
+  <section class="slide" data-title="Conclusion">
+    <div class="headline">Conclusion</div>
+    <div class="rule"></div>
+    <div class="cards">
+      <div class="card"><div class="ic">↻</div><div class="t">Integrated pipeline</div><div class="k">teleop → retarget → record → train → benchmark, as Isaac-Sim extensions</div></div>
+      <div class="card"><div class="ic">◎</div><div class="t">Controlled benchmark</div><div class="k">ID / OOD / stress splits, paired seeds, 225 rollouts</div></div>
+      <div class="card"><div class="ic">⏱</div><div class="t">Same-day loop</div><div class="k">ACT &amp; SmolVLA ~2 h · DP ~10 h; training dominates</div></div>
+    </div>
+    <div style="font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-top:30px">Future work</div>
+    <div class="cards" style="margin-top:14px">
+      <div class="card" style="background:#fff;border-style:dashed"><div class="ic">⊞</div><div class="t">Collect data for more tasks</div><div class="k">extend demonstrations beyond pick-up to a broader task suite</div></div>
+      <div class="card" style="background:#fff;border-style:dashed"><div class="ic">📷</div><div class="t">Camera-based retargeting</div><div class="k">replace VR-tracker input with vision-based motion retargeting</div></div>
+    </div>
+  </section>
+
+  <!-- 11 · VIDEO TELEOP -->
+  <section class="slide" data-title="Demo · Teleoperation">
+    <div class="headline">Teleoperation</div>
+    <div class="single-vid"><video id="vid-teleop" src="assets/video/teleop_sidebyside_2x.mp4" muted playsinline preload="metadata"></video></div>
+  </section>
+
+  <!-- 12 · VIDEO POLICY -->
+  <section class="slide" data-title="Demo · Policy">
+    <div class="headline">Policy rollout</div>
+    <div class="single-vid"><video id="vid-policy" src="assets/video/g1_pan_acp_model.webm" muted playsinline preload="metadata"></video></div>
+  </section>
+
+  <!-- 13 · APPENDIX — SUCCESS RATES -->
+  <section class="slide" data-title="Appendix · Success rates">
+    <div class="appx-tag">APPENDIX</div>
+    <div class="headline" style="font-size:32px">Success rate per policy &amp; split <span class="q">(Wilson 95% CI)</span></div>
+    <div class="rule"></div>
+    <div class="tblwrap">
+      <table class="res">
+        <thead><tr><th style="text-align:left">Policy</th><th>ID&nbsp;%</th><th>OOD&nbsp;%</th><th>Stress&nbsp;%</th><th>Dominant failure</th></tr></thead>
+        <tbody>
+          <tr class="lead-row"><td class="pol">Diffusion Policy</td>
+            <td><span class="v">90</span><br><span class="ci">[74–97]</span></td><td><span class="v">63</span><br><span class="ci">[45–78]</span></td><td><span class="v">27</span><br><span class="ci">[11–52]</span></td><td><span class="fmono">missed-grasp · unstable</span></td></tr>
+          <tr><td class="pol">ACT</td>
+            <td><span class="v">83</span><br><span class="ci">[66–93]</span></td><td><span class="v">47</span><br><span class="ci">[30–64]</span></td><td><span class="v">13</span><br><span class="ci">[4–38]</span></td><td><span class="fmono">missed-grasp · slip</span></td></tr>
+          <tr><td class="pol">SmolVLA</td>
+            <td><span class="v">60</span><br><span class="ci">[42–75]</span></td><td><span class="v">30</span><br><span class="ci">[17–48]</span></td><td><span class="v">7</span><br><span class="ci">[1–30]</span></td><td><span class="fmono">missed-grasp</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tcap">225 paired-seed rollouts (N = 30 / 30 / 15 per split).</div>
+  </section>
+
+  <!-- 14 · APPENDIX — OUTCOME THRESHOLDS (B.1) -->
+  <section class="slide" data-title="Appendix · Outcome thresholds">
+    <div class="appx-tag">APPENDIX · B.1</div>
+    <div class="headline" style="font-size:32px">Rollout-outcome taxonomy <span class="q">thresholds</span></div>
+    <div class="rule"></div>
+    <div class="tblwrap">
+      <table class="tbl">
+        <thead><tr><th class="l">Symbol</th><th class="l">Used by</th><th>Value</th><th class="l">Unit / equivalent</th></tr></thead>
+        <tbody>
+          <tr><td class="l k">T<sub>max</sub></td><td class="l mono">timeout</td><td>10 000</td><td class="l">steps (20 s)</td></tr>
+          <tr><td class="l k">ε<sub>obj</sub></td><td class="l mono">missed_grasp</td><td>0.02</td><td class="l">m</td></tr>
+          <tr><td class="l k">θ<sub>tilt</sub><sup>max</sup></td><td class="l mono">unstable</td><td>0.30</td><td class="l">rad</td></tr>
+          <tr><td class="l k">q̇<sup>max</sup></td><td class="l mono">unstable</td><td>30</td><td class="l">rad s⁻¹</td></tr>
+          <tr><td class="l k">h<sup>min</sup></td><td class="l mono">unstable</td><td>0.55</td><td class="l">m (G1 base nominally 0.74 m)</td></tr>
+          <tr><td class="l k">h<sub>lift</sub><sup>min</sup></td><td class="l mono">partial</td><td>0.10</td><td class="l">m above initial pose</td></tr>
+          <tr><td class="l k">Δt<sub>hold</sub></td><td class="l mono">partial</td><td>250</td><td class="l">steps (0.5 s)</td></tr>
+          <tr><td class="l k">Δt<sub>settle</sub></td><td class="l mono">success</td><td>500</td><td class="l">steps (1 s)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tcap">Step counts are reported at the 200 Hz physics rate.</div>
+  </section>
+
+  <!-- 15 · APPENDIX — PER-CELL COUNTS (B.2) -->
+  <section class="slide" data-title="Appendix · Outcome counts">
+    <div class="appx-tag">APPENDIX · B.2</div>
+    <div class="headline" style="font-size:32px">Per-cell rollout-outcome <span class="q">counts</span></div>
+    <div class="rule"></div>
+    <div class="tblwrap">
+      <table class="tbl raw">
+        <thead><tr><th class="l">Policy</th><th class="l">Split</th><th>N</th><th>collision</th><th>timeout</th><th>missed_grasp</th><th>slip</th><th>unstable</th><th>partial</th><th>success</th></tr></thead>
+        <tbody>
+          <tr><td class="l k">ACT</td><td class="l">ID</td><td>30</td><td>0</td><td>0</td><td>3</td><td>1</td><td>0</td><td>1</td><td class="good">25</td></tr>
+          <tr><td class="l k">ACT</td><td class="l">OOD</td><td>30</td><td>0</td><td>1</td><td>10</td><td>2</td><td>1</td><td>2</td><td class="good">14</td></tr>
+          <tr><td class="l k">ACT</td><td class="l">Stress</td><td>15</td><td>0</td><td>1</td><td>4</td><td>5</td><td>2</td><td>1</td><td class="good">2</td></tr>
+          <tr class="grp"><td class="l k">Diffusion Policy</td><td class="l">ID</td><td>30</td><td>0</td><td>0</td><td>2</td><td>1</td><td>0</td><td>0</td><td class="good">27</td></tr>
+          <tr><td class="l k">Diffusion Policy</td><td class="l">OOD</td><td>30</td><td>0</td><td>1</td><td>6</td><td>2</td><td>1</td><td>1</td><td class="good">19</td></tr>
+          <tr><td class="l k">Diffusion Policy</td><td class="l">Stress</td><td>15</td><td>0</td><td>1</td><td>3</td><td>1</td><td>5</td><td>1</td><td class="good">4</td></tr>
+          <tr class="grp"><td class="l k">SmolVLA</td><td class="l">ID</td><td>30</td><td>0</td><td>0</td><td>9</td><td>2</td><td>0</td><td>1</td><td class="good">18</td></tr>
+          <tr><td class="l k">SmolVLA</td><td class="l">OOD</td><td>30</td><td>0</td><td>1</td><td>15</td><td>3</td><td>1</td><td>1</td><td class="good">9</td></tr>
+          <tr><td class="l k">SmolVLA</td><td class="l">Stress</td><td>15</td><td>0</td><td>1</td><td>7</td><td>3</td><td>2</td><td>1</td><td class="good">1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tcap">Each row sums to N; the success column matches the headline success rates. Missed-grasp is the dominant non-success label throughout.</div>
+  </section>
+
+  <!-- 16 · APPENDIX — KEYWORD SPOTTING (C.2) -->
+  <section class="slide" data-title="Appendix · Keyword spotting">
+    <div class="appx-tag">APPENDIX · C.2</div>
+    <div class="headline" style="font-size:32px">Streaming keyword-spotting <span class="q">checks</span></div>
+    <div class="rule"></div>
+    <div class="tblwrap">
+      <table class="tbl">
+        <thead><tr><th class="l">Engine and set</th><th>Positive detections</th><th>False positives</th><th>Mean real-time factor</th></tr></thead>
+        <tbody>
+          <tr><td class="l k">Vosk, clean fixtures</td><td>49/54</td><td>0/24</td><td>1.134</td></tr>
+          <tr><td class="l k">Sherpa ONNX, augmented fixtures</td><td>197/378</td><td>–</td><td>0.009</td></tr>
+          <tr><td class="l k">Vosk, augmented fixtures</td><td>355/378</td><td>–</td><td>0.134</td></tr>
+          <tr><td class="l k">whisper.cpp, augmented fixtures</td><td>372/378</td><td>–</td><td>0.341</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="tcap">Over silence-padding sweeps. Real-time factor below 1 means faster than real time.</div>
+  </section>
+
+  <!-- 17 · APPENDIX — MANIPULATION COMPONENT -->
+  <section class="slide" data-title="Appendix · Manipulation component">
+    <div class="appx-tag">APPENDIX</div>
+    <div class="headline" style="font-size:32px">Manipulation <span class="q">component architecture</span></div>
+    <div class="rule"></div>
+    <div class="tblwrap" style="align-items:center">
+      <img style="max-width:100%;max-height:100%;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px" src="assets/img/manipulation_component.png" alt="Manipulation component diagram">
+    </div>
+  </section>
+
+  <!-- 18 · APPENDIX — ITERATION EFFICIENCY -->
+  <section class="slide" data-title="Appendix · Iteration efficiency">
+    <div class="appx-tag">APPENDIX</div>
+    <div class="headline" style="font-size:32px">Iteration-efficiency <span class="q">(Table 3.4)</span></div>
+    <div class="rule"></div>
+    <div class="tblwrap" style="align-items:center">
+      <img style="max-width:100%;max-height:100%;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px" src="assets/img/iteration_efficiency_table.png" alt="Iteration-efficiency table: per-stage cost of obtaining the next evaluated checkpoint on a single RTX-class GPU host">
+    </div>
+  </section>
+
+</div></div>
+
+<div class="counter" id="counter">1 / 17</div>
+<div id="prog"></div>
+
+<script>
+const stage=document.getElementById('stage');
+function fit(){const s=Math.min(window.innerWidth/1280,window.innerHeight/720);stage.style.transform='scale('+s+')';}
+window.addEventListener('resize',fit);fit();
+
+const slides=[...document.querySelectorAll('.slide')];
+const counter=document.getElementById('counter'),prog=document.getElementById('prog');
+slides.forEach(()=>{const d=document.createElement('div');d.className='pd';prog.appendChild(d);});
+const dots=[...prog.children];
+let cur=0,frag=0;
+const fragsOf=i=>[...slides[i].querySelectorAll('.frag')].sort((a,b)=>(+a.dataset.frag)-(+b.dataset.frag));
+const maxFrag=i=>{const f=fragsOf(i);return f.length?Math.max(...f.map(e=>+e.dataset.frag)):0;};
+function render(all){
+  slides.forEach((s,i)=>s.classList.toggle('active',i===cur));
+  fragsOf(cur).forEach(e=>e.classList.toggle('in',all||(+e.dataset.frag)<=frag));
+  if(slides[cur].dataset.title==='Architecture')applyArch();
+  counter.textContent=(cur+1)+' / '+slides.length;
+  dots.forEach((d,i)=>d.classList.toggle('on',i===cur));
+  document.querySelectorAll('video').forEach(v=>{if(!slides[cur].contains(v))v.pause();});
+  report();
+}
+function next(){const mf=maxFrag(cur);if(frag<mf){frag++;render(false);return;}if(cur<slides.length-1){cur++;frag=0;render(false);}}
+function prev(){if(frag>0){frag--;render(false);return;}if(cur>0){cur--;frag=maxFrag(cur);render(true);}}
+
+/* --- rehearsal bridge: active only when embedded in an iframe; harmless standalone --- */
+const EMBEDDED=(()=>{try{return window.parent&&window.parent!==window;}catch(e){return false;}})();
+function report(){if(!EMBEDDED)return;try{parent.postMessage({__deck:1,index:cur,title:slides[cur].dataset.title,frag,maxFrag:maxFrag(cur),total:slides.length},'*');}catch(e){}}
+window.addEventListener('message',e=>{const d=e.data;if(!d||!d.__deckCmd)return;
+  if(d.cmd==='next')next();else if(d.cmd==='prev')prev();
+  else if(d.cmd==='goto'){cur=Math.max(0,Math.min(slides.length-1,d.index|0));frag=0;render(false);}
+  else if(d.cmd==='videos')toggleVideos();else if(d.cmd==='report')report();});
+
+function applyArch(){
+  const sl=slides[cur];
+  const nodes={1:[...sl.querySelectorAll('.n1')],2:[...sl.querySelectorAll('.n2')],3:[...sl.querySelectorAll('.n3')]};
+  const edges={1:[...sl.querySelectorAll('.e1')],2:[...sl.querySelectorAll('.e2')],3:[...sl.querySelectorAll('.e3')]};
+  const bars=[...sl.querySelectorAll('.stagebar .s')];
+  [...sl.querySelectorAll('.node')].forEach(n=>n.classList.remove('dim'));
+  [...sl.querySelectorAll('.edge')].forEach(e=>e.classList.remove('dim'));
+  bars.forEach(b=>b.classList.remove('on'));
+  if(frag===0){bars.forEach(b=>b.classList.add('on'));return;}
+  [...sl.querySelectorAll('.node')].forEach(n=>n.classList.add('dim'));
+  [...sl.querySelectorAll('.edge')].forEach(e=>e.classList.add('dim'));
+  for(let s=1;s<=frag;s++){(nodes[s]||[]).forEach(n=>n.classList.remove('dim'));(edges[s]||[]).forEach(e=>e.classList.remove('dim'));
+    const b=bars.find(x=>+x.dataset.stage===s);if(b)b.classList.add('on');}
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown'){e.preventDefault();next();}
+  else if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();prev();}
+  else if(e.key==='Home'){cur=0;frag=0;render(false);}
+  else if(e.key==='End'){cur=slides.length-1;frag=maxFrag(cur);render(true);}
+  else if(e.key.toLowerCase()==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}
+  else if(e.key.toLowerCase()==='p'){toggleVideos();}
+});
+stage.addEventListener('click',e=>{if(e.target.closest('video'))return;const r=stage.getBoundingClientRect();(e.clientX-r.left>r.width*0.5)?next():prev();});
+function toggleVideos(){const v=[...slides[cur].querySelectorAll('video')];if(!v.length)return;
+  if(v.some(x=>!x.paused))v.forEach(x=>x.pause());else{v.forEach(x=>x.currentTime=0);v.forEach(x=>x.play());}}
+
+const NS='http://www.w3.org/2000/svg';
+const el=(t,a,x)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(x!=null)e.textContent=x;return e;};
+
+function drawArm(id){
+  const svg=document.getElementById(id);if(!svg)return;svg.innerHTML='';
+  const W=480,H=290,L=50,R=16,T=16,B=42;
+  const data=[[0,0],[10,.25],[20,.25],[30,.25],[40,.25],[50,.5],[60,.8],[70,1.1],[80,1.3],[90,1.6],[100,1.8],[110,2.1],[120,2.2],[130,2.5],[140,2.7]];
+  const xmax=145,ymax=3,X=x=>L+(x/xmax)*(W-L-R),Y=y=>H-B-(y/ymax)*(H-T-B);
+  for(let g=0;g<=3;g++){const y=Y(g);svg.appendChild(el('line',{class:'grid',x1:L,y1:y,x2:W-R,y2:y}));svg.appendChild(el('text',{class:'tk',x:L-8,y:y+4,'text-anchor':'end'},g));}
+  [0,40,80,120,140].forEach(t=>svg.appendChild(el('text',{class:'tk',x:X(t),y:H-B+20,'text-anchor':'middle'},t)));
+  svg.appendChild(el('line',{class:'axis',x1:L,y1:H-B,x2:W-R,y2:H-B}));svg.appendChild(el('line',{class:'axis',x1:L,y1:T,x2:L,y2:H-B}));
+  svg.appendChild(el('line',{x1:X(40),y1:T,x2:X(40),y2:H-B,stroke:'#a98a6b','stroke-width':1.4,'stroke-dasharray':'5 4'}));
+  svg.appendChild(el('text',{x:X(40)+6,y:T+14,fill:'#a07d5a','font-size':12,'font-weight':700},'tuning · ep. 40'));
+  let d='';data.forEach((p,i)=>d+=(i?'L':'M')+X(p[0])+' '+Y(p[1])+' ');
+  svg.appendChild(el('path',{d,fill:'none',stroke:'#5f7c97','stroke-width':2.6,'stroke-linejoin':'round'}));
+  data.forEach(p=>svg.appendChild(el('circle',{cx:X(p[0]),cy:Y(p[1]),r:2.8,fill:'#5f7c97'})));
+  svg.appendChild(el('text',{x:W/2,y:H-4,'text-anchor':'middle',class:'tk'},'episodes collected'));
+  svg.appendChild(el('text',{class:'tk',x:14,y:(T+H-B)/2,'text-anchor':'middle',transform:'rotate(-90 14 '+((T+H-B)/2)+')'},'success / failure ratio'));
+}
+
+function drawBars(id){
+  const svg=document.getElementById(id);if(!svg)return;svg.innerHTML='';
+  const vb=svg.getAttribute('viewBox').split(' ');const W=+vb[2],H=+vb[3],L=44,R=14,T=22,B=42;
+  const groups=['ID','OOD','Stress'];
+  const series={'Diffusion Policy':{c:'#5f7c97',v:{ID:[90,74,97],OOD:[63,45,78],Stress:[27,11,52]}},
+    'ACT':{c:'#a98a6b',v:{ID:[83,66,93],OOD:[47,30,64],Stress:[13,4,38]}},
+    'SmolVLA':{c:'#87977f',v:{ID:[60,42,75],OOD:[30,17,48],Stress:[7,1,30]}}};
+  const order=['Diffusion Policy','ACT','SmolVLA'],Y=v=>H-B-(v/100)*(H-T-B);
+  for(let g=0;g<=100;g+=25){const y=Y(g);svg.appendChild(el('line',{class:'grid',x1:L,y1:y,x2:W-R,y2:y}));svg.appendChild(el('text',{class:'tk',x:L-8,y:y+4,'text-anchor':'end'},g));}
+  svg.appendChild(el('line',{class:'axis',x1:L,y1:H-B,x2:W-R,y2:H-B}));
+  const gw=(W-L-R)/groups.length,bw=Math.min(38,(gw-26)/3);
+  groups.forEach((g,gi)=>{const gx=L+gi*gw+(gw-(bw*3+12))/2;
+    order.forEach((pol,pi)=>{const [v,lo,hi]=series[pol].v[g],x=gx+pi*(bw+6),y=Y(v);
+      svg.appendChild(el('rect',{x,y,width:bw,height:(H-B)-y,rx:2,fill:series[pol].c}));
+      svg.appendChild(el('text',{class:'vlab',x:x+bw/2,y:y-16,'text-anchor':'middle'},v));
+      svg.appendChild(el('line',{class:'ci',x1:x+bw/2,y1:Y(lo),x2:x+bw/2,y2:Y(hi)}));
+      svg.appendChild(el('line',{class:'ci',x1:x+bw/2-4,y1:Y(hi),x2:x+bw/2+4,y2:Y(hi)}));
+      svg.appendChild(el('line',{class:'ci',x1:x+bw/2-4,y1:Y(lo),x2:x+bw/2+4,y2:Y(lo)}));});
+    svg.appendChild(el('text',{class:'glab',x:L+gi*gw+gw/2,y:H-B+26,'text-anchor':'middle'},g));});
+  svg.appendChild(el('text',{class:'tk',x:13,y:(T+H-B)/2,'text-anchor':'middle',transform:'rotate(-90 13 '+((T+H-B)/2)+')'},'success rate (%)'));
+}
+
+function drawSunburst(id){
+  const svg=document.getElementById(id);if(!svg)return;svg.innerHTML='';
+  const cx=200,cy=180,D=Math.PI/180,base=-90*D,step=60*D,pad=1.2*D;
+  const arc=(r0,r1,a0,a1)=>{const P=(r,a)=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+    const lg=(a1-a0)>Math.PI?1:0,[x0,y0]=P(r1,a0),[x1,y1]=P(r1,a1),[x2,y2]=P(r0,a1),[x3,y3]=P(r0,a0);
+    return `M${x0} ${y0} A${r1} ${r1} 0 ${lg} 1 ${x1} ${y1} L${x2} ${y2} A${r0} ${r0} 0 ${lg} 0 ${x3} ${y3} Z`;};
+  // order keeps every multi-stage tool contiguous (sim↔benchmark adjacent for BEHAVIOR-1K)
+  const stages=['Retarget','Teleop','Sim','Benchmark','Policies','Dataset'];
+  // inner ring — the stages of the loop
+  stages.forEach((s,i)=>{const a0=base+i*step,a1=base+(i+1)*step;
+    svg.appendChild(el('path',{d:arc(40,96,a0+pad,a1-pad),fill:'#eef1f4',stroke:'#d4d8dd','stroke-width':1.2}));
+    const am=(a0+a1)/2,lr=68;
+    svg.appendChild(el('text',{x:cx+lr*Math.cos(am),y:cy+lr*Math.sin(am)+3.5,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:'#3c424a'},s));});
+  // outer rings — partial tools spanning the stages they cover (s/e may be fractional)
+  const R={2:[100,124],3:[128,152],4:[156,174]};
+  const tools=[
+    {s:0,e:1,ring:2,c:'#8a7ba3'},   // TWIST2      — retarget + teleop
+    {s:4,e:5,ring:2,c:'#87977f'},   // LeRobot     — policies + dataset
+    {s:2,e:3,ring:2,c:'#a8726e'},   // BEHAVIOR-1K — sim + benchmark (now contiguous)
+    {s:0.5,e:2,ring:3,c:'#5f7c97'}, // CloudXR     — ½ retarget + teleop + sim
+    {s:0,e:0,ring:4,c:'#5e8d86'},   // GMR         — retargeting (teal, distinct from policies)
+    {s:1,e:1,ring:4,c:'#6d8497'},   // XRoboToolkit
+    {s:4,e:4,ring:4,c:'#b08a63'}    // ACT · DP · SmolVLA (policies, amber)
+  ];
+  tools.forEach(t=>{const a0=base+t.s*step,a1=base+(t.e+1)*step,r=R[t.ring];
+    svg.appendChild(el('path',{d:arc(r[0],r[1],a0+pad,a1-pad),fill:t.c,opacity:.92}));});
+  // benchmark wedge (stage 3): only thinly covered — left empty (pink inner wedge marks the gap)
+  svg.appendChild(el('text',{x:cx,y:cy-3,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'#3c424a'},'cycle'));
+  svg.appendChild(el('text',{x:cx,y:cy+13,'text-anchor':'middle','font-size':12,fill:'#676d75'},'time'));
+}
+
+function drawZones(id){
+  const svg=document.getElementById(id);if(!svg)return;svg.innerHTML='';
+  const panels=[
+    {t:'ID',n:'N = 30',c:'#6a86a0',box:18,dots:[[0,0],[8,-6],[-7,5],[5,8],[-9,-7],[3,-10]],note:'±5 cm · ±10°',op:.85},
+    {t:'OOD',n:'N = 30',c:'#8a7ba3',box:42,dots:[[0,2],[28,-14],[-26,16],[18,28],[-30,-20],[34,18],[-14,-30],[10,-26]],note:'±15 cm · ±45°',op:.85},
+    {t:'Stress',n:'N = 15',c:'#b08a63',box:60,dots:[[0,0],[52,-30],[-50,34],[40,48],[-54,-34],[58,30],[-30,-54],[46,-48]],note:'±90° · +50% mass · ½ friction',op:.9,extra:true}
+  ];
+  const pw=220,y0=28,size=170,startx=20;
+  panels.forEach((p,i)=>{
+    const ox=startx+i*(pw+12),cx=ox+pw/2,cy=y0+size/2;
+    svg.appendChild(el('rect',{x:ox,y:y0,width:pw,height:size,rx:10,fill:'#fafbfc',stroke:'#e7e9ec','stroke-width':1.5}));
+    const bs=p.box*1.5;
+    svg.appendChild(el('rect',{x:cx-bs,y:cy-bs,width:bs*2,height:bs*2,rx:4,fill:'none',stroke:p.c,'stroke-width':1.4,'stroke-dasharray':'5 4',opacity:.7}));
+    p.dots.forEach(d=>svg.appendChild(el('circle',{cx:cx+d[0]*1.4,cy:cy+d[1]*1.4,r:4.5,fill:p.c,opacity:p.op})));
+    if(p.extra)svg.appendChild(el('text',{x:cx,y:cy+5,'text-anchor':'middle','font-size':17,fill:'#676d75'},'⚠'));
+    svg.appendChild(el('text',{x:cx,y:y0-8,'text-anchor':'middle','font-size':16,'font-weight':700,fill:p.c},p.t));
+    svg.appendChild(el('text',{x:cx,y:y0+size+22,'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#3c424a'},p.n));
+    svg.appendChild(el('text',{x:cx,y:y0+size+40,'text-anchor':'middle','font-size':12,fill:'#a4aab2'},p.note));
+  });
+}
+
+drawArm('armchart');drawBars('resbars');drawSunburst('sunburstsvg');drawZones('zonesvg');
+render(false);
+</script>
+</body>
+</html>
